@@ -1,0 +1,28 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KIF Invest | Dossier pilote</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f3f5ef;color:#153b35;font:16px/1.55 system-ui}header{background:#083c35;color:white;padding:28px max(6%,(100% - 720px)/2) 56px}a{color:inherit}h1{font:normal clamp(34px,6vw,52px) Georgia;margin:30px 0 12px}small{color:#ffe29d;float:right;letter-spacing:2px}main{max-width:720px;margin:-34px auto;padding:24px;background:white;border-radius:18px;box-shadow:0 10px 45px #14342312}input,textarea,button{font:inherit;padding:12px;border:1px solid #abc0b9;border-radius:9px;width:100%;margin:6px 0 16px}button{cursor:pointer;background:#09564b;color:white;width:auto;margin-right:6px}button+button,#out{background:#eef4ef;color:#15443a}button:disabled{opacity:.5}#msg{position:sticky;top:0;background:#fff0cd;padding:10px}#msg:empty{display:none}h2{font:26px Georgia}label{display:block}</style>
+<header><small>PILOTE</small><a href="./">KIF Invest</a><h1>Mon dossier</h1>Utilisez uniquement des informations et pièces fictives. Aucun versement. Les données de test sont enregistrées en ligne.</header>
+<main><p id="msg" role="status"></p>
+<form id="login"><h2>Accès personnel</h2><label>Adresse e-mail<input id="mail" type="email" autocomplete="email" required></label><label>Mot de passe · 10 caractères minimum<input id="pw" type="password" minlength="10" autocomplete="current-password" required></label><button>Se connecter</button><button value="new">Créer un compte test</button></form>
+<section hidden id="area"><button id="out">Déconnexion</button><h2 id="state"></h2>
+<form id="formD"><label>Pseudonyme fictif<input required id="pseudo" minlength="2" maxlength="80"></label><label>Présentation du projet fictif<textarea required rows="5" id="project" minlength="2" maxlength="1500"></textarea></label><button>Enregistrer le brouillon</button><button value="send">Soumettre le dossier</button></form>
+<h2>Mes pièces</h2><div id="files"></div><form id="upload"><label>Après avoir enregistré le brouillon, ajoutez une pièce fictive (PDF, PNG ou JPEG, 2 Mo maximum).<input type="file" required id="piece" accept="image/png,image/jpeg,application/pdf"></label><button>Ajouter la pièce</button></form></section></main>
+<script>
+const el=id=>document.getElementById(id), key='sb_publishable_Vvi9QahjGkGQWSAIf193Ug_wWzbyZMr',base='https://lyuluoynonkyaozlrlur.supabase.co',note=s=>el('msg').textContent=s;
+let token,uid,row;
+async function api(path,method='GET',data){
+let file=data instanceof File,r=await fetch(base+path,{method,headers:{apikey:key,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':file?data.type:'application/json'},body:file?data:JSON.stringify(data)});
+if(!r.ok)throw Error(r.status===429?'Trop de tentatives. Réessayez plus tard.':path.startsWith('/auth')?'Vérifiez vos identifiants et la confirmation de votre adresse.':'Opération refusée. Reconnectez-vous et vérifiez votre dossier.');
+if(method==='GET'&&path.startsWith('/storage'))return r.blob();
+let s=await r.text();return s?JSON.parse(s):null}
+function bind(id,fn){el(id).onsubmit=async e=>{e.preventDefault();note('Traitement en cours…');let b=e.target.querySelectorAll('button');b.forEach(x=>x.disabled=true);try{await fn(e.submitter.value)}catch(err){note(err.message)}finally{b.forEach(x=>x.disabled=false)}}}
+const rest='/rest/v1/dossiers',obj='/storage/v1/object/';
+async function load(){
+row=(await api(rest+'?select=*'))[0];el('state').textContent=row?.etat||'Nouveau dossier';el('pseudo').value=row?.alias||'';el('project').value=row?.projet||'';
+let locked=row&&row.etat!=='Brouillon';el('formD').querySelectorAll('input,textarea').forEach(x=>x.readOnly=!!locked);el('formD').querySelectorAll('button').forEach(x=>x.hidden=!!locked);el('upload').hidden=!row||!!locked;
+el('files').replaceChildren();if(row)for(let f of await api(obj+'list/kif-test','POST',{prefix:uid+'/'})){
+let btn=document.createElement('button');btn.textContent='Télécharger '+f.name;btn.onclick=async()=>{try{let a=document.createElement('a');a.href=URL.createObjectURL(await api(obj+'authenticated/kif-test/'+uid+'/'+encodeURIComponent(f.name)));a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}catch(e){note(e.message)}};el('files').append(btn)}}
+bind('login',async v=>{let signup=v==='new',d=await api('/auth/v1/'+(signup?'signup':'token?grant_type=password'),'POST',{email:el('mail').value.trim(),password:el('pw').value});el('pw').value='';if(!d.access_token)return note('Vérifiez votre e-mail pour confirmer votre adresse puis revenez ici pour vous connecter.');token=d.access_token;uid=d.user.id;el('login').hidden=true;el('area').hidden=false;await load();note('')});
+bind('formD',async v=>{let send=v==='send';if(send&&!confirm('Après soumission, le dossier sera verrouillé. Continuer ?'))return note('');await api(rest+(row?'?id=eq.'+uid:''),row?'PATCH':'POST',{alias:el('pseudo').value.trim(),projet:el('project').value.trim(),etat:send?'Soumis':'Brouillon'});await load();note('Dossier enregistré.')});
+bind('upload',async()=>{let f=el('piece').files[0],ext={'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg'}[f.type];if(!ext||f.size>2097152)return note('Format ou taille incorrects.');await api(obj+'kif-test/'+uid+'/'+Date.now()+'.'+ext,'POST',f);el('upload').reset();await load();note('Pièce enregistrée.')});
+el('out').onclick=async()=>{try{await api('/auth/v1/logout?scope=local','POST')}finally{location.reload()}};
+</script></html>
